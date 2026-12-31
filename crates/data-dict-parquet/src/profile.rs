@@ -641,8 +641,8 @@ fn integral(kind: &ValueKind) -> bool {
     kind.is_binnable() && !kind.is_continuous()
 }
 
-/// Counts falling in each of up to `bins` equal-width bins spanning the
-/// observed range (see [`bin_count`]).
+/// Counts falling in equal-width bins spanning the observed range (see
+/// [`bin_count`]).
 struct BinCounts {
     low: f64,
     width: f64,
@@ -993,7 +993,7 @@ mod tests {
 
     #[test]
     fn bins_are_half_open_except_the_first() {
-        let mut bins = BinCounts::new(0.0, 20.0, false, 20);
+        let mut bins = BinCounts::new(0.0, 20.0, false, 20, 20);
         bins.add(0.0, 1); // the minimum belongs to the first bin
         bins.add(1.0, 1); // as does its upper bound
         bins.add(1.5, 1); // above it, so the second
@@ -1022,7 +1022,7 @@ mod tests {
 
     #[test]
     fn a_single_value_gets_one_bin() {
-        let mut bins = BinCounts::new(7.0, 7.0, false, 20);
+        let mut bins = BinCounts::new(7.0, 7.0, false, 20, 20);
         bins.add(7.0, 3);
         let histogram = bins.finish(NotFinite::default());
         assert_eq!(histogram.bins.len(), 1);
