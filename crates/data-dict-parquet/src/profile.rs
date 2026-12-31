@@ -648,19 +648,24 @@ struct BinCounts {
 impl BinCounts {
     /// `integral` means the values are whole numbers (everything but floats:
     /// ints, and the temporal kinds' raw days/millis/…), so the bins get a
-    /// whole-number width too — fewer than `bins` of them when the range is
-    /// narrow — keeping every edge on a representable value.
+    /// whole-number width too. Starting one unit below the minimum keeps each
+    /// integer in exactly one right-closed bin.
     fn new(low: f64, high: f64, integral: bool, bins: usize) -> Self {
         // A single value spans no range, so it gets one zero-width bin of its
         // own rather than `bins` empty ones around it.
         let span = high - low;
-        let (bins, width) = if span <= 0.0 {
-            (1, 0.0)
+        let (low, bins, width) = if span <= 0.0 {
+            (low, 1, 0.0)
         } else if integral {
+            // Integer ranges include both extremes, so their span is one
+            // greater than `high - low`. Shift the first edge down by one to
+            // keep the existing (lower, upper] boundary convention while
+            // giving every integer its full share of the bins.
+            let span = span + 1.0;
             let width = (span / bins as f64).ceil().max(1.0);
-            ((span / width).ceil() as usize, width)
+            (low - 1.0, (span / width).ceil() as usize, width)
         } else {
-            (bins, span / bins as f64)
+            (low, bins, span / bins as f64)
         };
         BinCounts {
             low,
@@ -942,15 +947,31 @@ mod tests {
 
     #[test]
     fn integral_bins_have_whole_widths() {
-        // A narrow integer range takes one bin per unit, not twenty slivers.
+        // A narrow integer range gets one bin per integer value.
         let bins = BinCounts::new(0.0, 9.0, true, 20);
-        assert_eq!((bins.counts.len(), bins.width), (9, 1.0));
+        assert_eq!((bins.counts.len(), bins.width, bins.low), (10, 1.0, -1.0));
         // A wide one rounds the width up to the next whole number.
         let bins = BinCounts::new(3250.0, 6300.0, true, 20);
         assert_eq!((bins.counts.len(), bins.width), (20, 153.0));
+        assert_eq!(bins.low, 3249.0);
         // The same range binned as floats keeps the exact fractional width.
         let bins = BinCounts::new(0.0, 9.0, false, 20);
         assert_eq!((bins.counts.len(), bins.width), (20, 0.45));
+    }
+
+    #[test]
+    fn integral_bins_put_adjacent_values_in_separate_bins() {
+        let mut bins = BinCounts::new(1.0, 4.0, true, 20);
+        for value in 1..=4 {
+            bins.add(f64::from(value), 100);
+        }
+
+        let histogram = bins.finish(NotFinite::default());
+        assert_eq!(histogram.bins.len(), 4);
+        assert_eq!(
+            histogram.bins.iter().map(|bin| bin.count).collect::<Vec<_>>(),
+            [100, 100, 100, 100]
+        );
     }
 
     #[test]
